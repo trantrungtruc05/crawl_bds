@@ -13,6 +13,7 @@ OUTPUT_FILE = "batdongsan_canho.xlsx"
 SAVE_EVERY = 5
 MAX_RETRIES = 3
 MAX_CONSECUTIVE_FAILURES = 3
+FETCH_DETAIL_DESCRIPTION = True  # Visit detail page to get description when card has none
 
 
 def extract_text(element, selector):
@@ -167,6 +168,29 @@ def write_to_excel(all_listings, filename):
     print(f"  [Saved {len(all_listings)} listings to {filename}]")
 
 
+def fetch_detail_description(session, url):
+    """Visit a listing's detail page and extract the full description."""
+    DETAIL_SELECTORS = [
+        "div.re__section-description-content",
+        "div.re__pr-description",
+        "div.re__section-body--pr-description",
+        "div.re__section-description .re__section-body",
+        "div[class*='description'] p",
+    ]
+    try:
+        resp = fetch_with_retry(session, url)
+        soup = BeautifulSoup(resp.text, "lxml")
+        for selector in DETAIL_SELECTORS:
+            el = soup.select_one(selector)
+            if el:
+                text = el.get_text(separator=" ", strip=True)
+                if text:
+                    return text
+    except Exception as e:
+        print(f"  [detail fetch failed: {e}]", end=" ")
+    return ""
+
+
 def fetch_with_retry(session, url):
     for attempt in range(1, MAX_RETRIES + 1):
         try:
@@ -204,7 +228,19 @@ def crawl():
                 seen_links.add(l["link"])
 
             if new_listings:
-                print(f"OK ({len(new_listings)} new listings)")
+                if FETCH_DETAIL_DESCRIPTION:
+                    missing = [l for l in new_listings if not l["description"] and l["link"]]
+                    if missing:
+                        print(f"OK ({len(new_listings)} new, fetching {len(missing)} descriptions)", end=" ")
+                        sys.stdout.flush()
+                        for l in missing:
+                            l["description"] = fetch_detail_description(session, l["link"])
+                            time.sleep(random.uniform(1, 3))
+                        print()
+                    else:
+                        print(f"OK ({len(new_listings)} new listings)")
+                else:
+                    print(f"OK ({len(new_listings)} new listings)")
                 all_listings.extend(new_listings)
                 consecutive_failures = 0
             else:
