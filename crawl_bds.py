@@ -191,15 +191,36 @@ def fetch_detail_description(session, url):
     return ""
 
 
+IMPERSONATE_PROFILES = ["chrome120", "chrome110", "chrome107", "safari17_0", "safari15_5"]
+
+HEADERS = {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
+    "Accept-Encoding": "gzip, deflate, br",
+    "Referer": "https://batdongsan.com.vn/",
+    "DNT": "1",
+    "Connection": "keep-alive",
+    "Upgrade-Insecure-Requests": "1",
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "same-origin",
+    "Sec-Fetch-User": "?1",
+    "Cache-Control": "max-age=0",
+}
+
+
 def fetch_with_retry(session, url):
     for attempt in range(1, MAX_RETRIES + 1):
+        profile = IMPERSONATE_PROFILES[(attempt - 1) % len(IMPERSONATE_PROFILES)]
         try:
-            resp = session.get(url, timeout=30, impersonate="chrome120")
+            resp = session.get(url, headers=HEADERS, timeout=30, impersonate=profile)
+            if resp.status_code == 403:
+                raise Exception(f"HTTP 403 Forbidden (profile={profile})")
             resp.raise_for_status()
             return resp
         except Exception as e:
             if attempt < MAX_RETRIES:
-                wait = attempt * 3
+                wait = attempt * 5
                 print(f"  Retry {attempt}/{MAX_RETRIES} after {wait}s ({e})", end=" ... ")
                 sys.stdout.flush()
                 time.sleep(wait)
@@ -260,7 +281,7 @@ def crawl():
         if page_num % SAVE_EVERY == 0 and all_listings:
             write_to_excel(all_listings, OUTPUT_FILE)
 
-        time.sleep(random.uniform(2, 5))
+        time.sleep(random.uniform(3, 7))
 
     print(f"\nTotal listings crawled: {len(all_listings)}")
 
